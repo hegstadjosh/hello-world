@@ -18,6 +18,6 @@ const THEMES = [
 
 export function todaysTheme(now = new Date()) {
   const day = now.toLocaleDateString("en-CA", { timeZone: "America/New_York" });
-  const index = (Math.floor(Date.parse(day) / 86_400_000) + 4) % THEMES.length;
+  const index = (Math.floor(Date.parse(day) / 86_400_000) + 1) % THEMES.length;
   return THEMES[index];
 }
