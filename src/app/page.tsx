@@ -38,10 +38,10 @@ function FeedCard({ item, signedIn }: { item: FeedItem; signedIn: boolean }) {
 
 function SortControl({ sort }: { sort: FeedSort }) {
   return <nav aria-label="Sort the feed" className="flex flex-wrap items-center gap-2 text-sm">
-    <span className="text-stone-500">Sort</span>
+    <span className="hidden text-stone-500 sm:inline">Sort</span>
     {(Object.entries(FEED_SORTS) as [FeedSort, string][]).map(([value, label]) =>
       <Link key={value} href={value === "new" ? "/" : `/?sort=${value}`} scroll={false} aria-current={value === sort ? "true" : undefined}
-        className={`rounded-full border px-4 py-1.5 font-medium ${value === sort ? "border-stone-900 bg-stone-900 text-white" : "border-stone-300 bg-white hover:border-stone-900"}`}>{label}</Link>)}
+        className={`rounded-full border px-3 py-1.5 font-medium sm:px-4 ${value === sort ? "border-stone-900 bg-stone-900 text-white" : "border-stone-300 bg-white hover:border-stone-900"}`}>{label}</Link>)}
   </nav>;
 }
 
