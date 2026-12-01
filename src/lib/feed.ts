@@ -87,3 +87,25 @@ export function humansVsAi(items: FeedItem[], now = Date.now()) {
   }
   return tally;
 }
+
+// How the feed is ordered. "new" keeps the newest photos first and each photo's
+// captions in their fixed mixed order. "top" puts the best-scoring captions
+// first, within each photo and across photos; "votes" does the same by the
+// number of votes cast. Sorting never reveals who wrote a caption: scores and
+// vote counts are already public.
+export const FEED_SORTS = { new: "Newest", top: "Top rated", votes: "Most votes" } as const;
+export type FeedSort = keyof typeof FEED_SORTS;
+
+export const feedSort = (value: unknown): FeedSort =>
+  typeof value === "string" && Object.hasOwn(FEED_SORTS, value) ? value as FeedSort : "new";
+
+const votes = (caption: FeedCaption) => caption.upvotes + caption.downvotes;
+
+export function sortFeed(items: FeedItem[], sort: FeedSort): FeedItem[] {
+  if (sort === "new") return items;
+  const key = sort === "top" ? score : votes;
+  // Array.prototype.sort is stable, so ties keep the newest-first and mixed orders.
+  return items
+    .map((item) => ({ ...item, captions: [...item.captions].sort((a, b) => key(b) - key(a)) }))
+    .sort((a, b) => key(b.captions[0]) - key(a.captions[0]));
+}

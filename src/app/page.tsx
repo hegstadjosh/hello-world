@@ -1,6 +1,6 @@
 import Link from "next/link";
 import Image from "next/image";
-import { getFeed, humansVsAi, topCaptionToday, type FeedItem } from "@/lib/feed";
+import { FEED_SORTS, feedSort, getFeed, humansVsAi, sortFeed, topCaptionToday, type FeedItem, type FeedSort } from "@/lib/feed";
 import { createClient } from "@/lib/supabase/server";
 import { todaysTheme } from "@/lib/themes";
 import { CaptionRow } from "./caption-row";
@@ -36,7 +36,17 @@ function FeedCard({ item, signedIn }: { item: FeedItem; signedIn: boolean }) {
   </li>;
 }
 
-export default async function Home() {
+function SortControl({ sort }: { sort: FeedSort }) {
+  return <nav aria-label="Sort the feed" className="flex flex-wrap items-center gap-2 text-sm">
+    <span className="text-stone-500">Sort</span>
+    {(Object.entries(FEED_SORTS) as [FeedSort, string][]).map(([value, label]) =>
+      <Link key={value} href={value === "new" ? "/" : `/?sort=${value}`} scroll={false} aria-current={value === sort ? "true" : undefined}
+        className={`rounded-full border px-4 py-1.5 font-medium ${value === sort ? "border-stone-900 bg-stone-900 text-white" : "border-stone-300 bg-white hover:border-stone-900"}`}>{label}</Link>)}
+  </nav>;
+}
+
+export default async function Home({ searchParams }: { searchParams: Promise<{ sort?: string | string[] }> }) {
+  const sort = feedSort((await searchParams).sort);
   const configured = process.env.NEXT_PUBLIC_SUPABASE_URL && process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
   const supabase = configured ? await createClient() : null;
   const user = supabase ? (await supabase.auth.getUser()).data.user : null;
@@ -82,13 +92,19 @@ export default async function Home() {
       </section>
 
       <section aria-labelledby="feed-heading">
-        <h2 id="feed-heading" className="mb-6 text-2xl font-semibold tracking-tight">Fresh captions</h2>
+        <div className="mb-6 flex flex-wrap items-center justify-between gap-4">
+          <h2 id="feed-heading" className="text-2xl font-semibold tracking-tight">Fresh captions</h2>
+          {feed.status === "ready" && feed.items.length > 0 && <SortControl sort={sort} />}
+        </div>
+        {sort !== "new" && feed.status === "ready" && feed.items.length > 0 && <p className="-mt-2 mb-6 text-sm text-stone-500">
+          {sort === "top" ? "Highest-scoring captions first, in each photo and across photos." : "Captions with the most votes first, in each photo and across photos."} Scores are upvotes minus downvotes.
+        </p>}
         {feed.status === "error" ? (
           <p className="rounded-2xl border border-stone-200 bg-white p-8 text-stone-600">The feed isn’t available right now. Please try again shortly.</p>
         ) : feed.items.length === 0 ? (
           <p className="rounded-2xl border border-stone-200 bg-white p-8 text-stone-600">No photos yet. Be the first to caption one.</p>
         ) : (
-          <ul className="grid gap-6 sm:grid-cols-2">{feed.items.map((item) => <FeedCard key={item.id} item={item} signedIn={!!user} />)}</ul>
+          <ul className="grid gap-6 sm:grid-cols-2">{sortFeed(feed.items, sort).map((item) => <FeedCard key={item.id} item={item} signedIn={!!user} />)}</ul>
         )}
       </section>
 
