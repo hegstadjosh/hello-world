@@ -2,12 +2,14 @@
 
 import { useState, useTransition } from "react";
 import { addCaption, takeDown } from "./caption-actions";
+import { ConfirmDialog } from "./confirm-dialog";
 
 export function AddCaption({ generationId }: { generationId: string }) {
   const [open, setOpen] = useState(false);
   const [text, setText] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
+  const [confirming, setConfirming] = useState(false);
 
   if (!open) {
     return <button type="button" onClick={() => setOpen(true)}
@@ -16,6 +18,11 @@ export function AddCaption({ generationId }: { generationId: string }) {
 
   function submit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (text.trim()) setConfirming(true);
+  }
+
+  function post() {
+    setConfirming(false);
     setError(null);
     startTransition(async () => {
       const result = await addCaption(generationId, text);
@@ -35,6 +42,11 @@ export function AddCaption({ generationId }: { generationId: string }) {
     </div>
     <p className="text-xs text-stone-500">Posted without your name. Others see who wrote it only after they vote.</p>
     {error && <p role="alert" className="text-sm text-red-700">{error}</p>}
+    <ConfirmDialog open={confirming} title="Post this caption?" confirmLabel="Post caption" cancelLabel="Keep editing"
+      onConfirm={post} onCancel={() => setConfirming(false)}>
+      <p className="text-lg font-medium leading-snug text-stone-900">“{text.trim()}”</p>
+      <p>It goes into the public feed without your name. Others see that a person wrote it only after they vote. You can remove it later.</p>
+    </ConfirmDialog>
   </form>;
 }
 

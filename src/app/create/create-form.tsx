@@ -2,6 +2,7 @@
 
 import Image from "next/image";
 import { startTransition, useActionState, useEffect, useState } from "react";
+import { ConfirmDialog } from "../confirm-dialog";
 import { createCaptions } from "./actions";
 
 // Redraw the photo at most 1600px wide as a JPEG. This keeps uploads small
@@ -22,6 +23,8 @@ export function CreateForm({ theme }: { theme: string }) {
   const [photo, setPhoto] = useState<Blob | null>(null);
   const [preview, setPreview] = useState<string | null>(null);
   const [readError, setReadError] = useState<string | null>(null);
+  // The filled-in form waiting for the poster to confirm it should go public.
+  const [pendingPost, setPendingPost] = useState<FormData | null>(null);
   useEffect(() => () => { if (preview) URL.revokeObjectURL(preview); }, [preview]);
 
   async function choose(file: File | undefined) {
@@ -41,8 +44,16 @@ export function CreateForm({ theme }: { theme: string }) {
     if (!photo) return setReadError("Choose a photo first.");
     const form = new FormData(event.currentTarget);
     form.set("photo", photo, "photo.jpg");
-    startTransition(() => action(form));
+    setPendingPost(form);
   }
+
+  function post() {
+    const form = pendingPost;
+    setPendingPost(null);
+    if (form) startTransition(() => action(form));
+  }
+
+  const hint = String(pendingPost?.get("hint") ?? "").trim();
 
   const error = readError ?? state.error;
   return <form onSubmit={submit} className="mt-8 space-y-6">
@@ -58,5 +69,11 @@ export function CreateForm({ theme }: { theme: string }) {
     <p className="text-sm text-stone-500">Today’s theme, “{theme},” goes into the prompt. Your photo and its captions appear in the public feed. Five photos a day.</p>
     {error && <p role="alert" className="text-red-700">{error}</p>}
     <button disabled={pending || !photo} className="rounded-full bg-stone-900 px-7 py-3 font-medium text-white disabled:opacity-60">{pending ? "Writing captions…" : "Write my captions"}</button>
+    <ConfirmDialog open={!!pendingPost} title="Post this photo?" confirmLabel="Post photo" cancelLabel="Go back"
+      onConfirm={post} onCancel={() => setPendingPost(null)}>
+      {preview && <Image unoptimized src={preview} alt="The photo you are about to post" width={640} height={480} className="max-h-56 w-full rounded-xl object-cover" />}
+      <p>The AI will write three captions for it, and the photo and captions go straight into the public feed for anyone to see. You can take it down later from its card.</p>
+      <p className="text-sm">Theme: “{theme}”{hint && <><br />Your context: “{hint}”</>}</p>
+    </ConfirmDialog>
   </form>;
 }
