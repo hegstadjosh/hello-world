@@ -11,7 +11,15 @@ const tally = (counts: { upvotes: number; downvotes: number }, vote: Vote, delta
 });
 
 // Who wrote a caption stays hidden until you vote on it, so votes are about the joke.
-export function CaptionRow({ caption, signedIn }: { caption: FeedCaption; signedIn: boolean }) {
+export function CaptionRow({
+  caption,
+  signedIn,
+  onVoteChange,
+}: {
+  caption: FeedCaption;
+  signedIn: boolean;
+  onVoteChange?: (captionId: number, next: { upvotes: number; downvotes: number; myVote: Vote }) => void;
+}) {
   const [state, setState] = useState({ upvotes: caption.upvotes, downvotes: caption.downvotes, myVote: caption.myVote });
   const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
@@ -21,14 +29,22 @@ export function CaptionRow({ caption, signedIn }: { caption: FeedCaption; signed
 
   function vote(value: 1 | -1) {
     const previous = state;
-    const next = previous.myVote === value ? 0 : value;
-    // Show the change immediately, then settle on the database's totals.
-    setState({ ...tally(tally(previous, previous.myVote, -1), next, 1), myVote: next });
+    const next: Vote = previous.myVote === value ? 0 : value;
+    const optimistic = { ...tally(tally(previous, previous.myVote, -1), next, 1), myVote: next };
+    // Show the change and re-sort immediately, then settle on the database's totals.
+    setState(optimistic);
+    onVoteChange?.(caption.id, optimistic);
     setError(null);
     startTransition(async () => {
       const result = await castVote(caption.id, value);
-      if ("error" in result) { setState(previous); setError(result.error); }
-      else setState(result);
+      if ("error" in result) {
+        setState(previous);
+        onVoteChange?.(caption.id, previous);
+        setError(result.error);
+      } else {
+        setState(result);
+        onVoteChange?.(caption.id, result);
+      }
     });
   }
 
