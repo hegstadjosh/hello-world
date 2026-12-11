@@ -3,7 +3,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 export type Vote = -1 | 0 | 1;
 export type FeedCaption = {
   id: number; body: string; upvotes: number; downvotes: number; myVote: Vote;
-  byHuman: boolean; mine: boolean;
+  byHuman: boolean; mine: boolean; createdAt: string;
 };
 export type FeedItem = {
   id: string; imageUrl: string; theme: string; prompt: string; model: string;
@@ -13,18 +13,17 @@ export type FeedResult = { items: FeedItem[]; status: "ready" | "error" };
 
 type Row = {
   id: string; user_id: string; image_path: string; theme: string; prompt: string; model: string; created_at: string;
-  generated_captions: { id: number; body: string; upvotes: number; downvotes: number; position: number | null; user_id: string }[];
+  generated_captions: { id: number; body: string; upvotes: number; downvotes: number; position: number | null; user_id: string; created_at: string }[];
 };
 
-// A fixed shuffle, so AI and human captions sit in the same mixed order for
-// everyone and you can't tell who wrote what by where it appears.
+// A fixed shuffle, so AI and human captions start in a mixed order before sorting.
 const shuffleKey = (id: number) => Math.imul(id, 2654435761) >>> 0;
 
 // Newest finished generations, with the viewer's own votes when signed in.
 export async function getFeed(supabase: SupabaseClient, userId: string | null): Promise<FeedResult> {
   try {
     const { data, error } = await supabase.from("generations")
-      .select("id,user_id,image_path,theme,prompt,model,created_at,generated_captions(id,body,upvotes,downvotes,position,user_id)")
+      .select("id,user_id,image_path,theme,prompt,model,created_at,generated_captions(id,body,upvotes,downvotes,position,user_id,created_at)")
       .eq("status", "ready")
       .order("created_at", { ascending: false })
       .limit(30)
@@ -42,9 +41,10 @@ export async function getFeed(supabase: SupabaseClient, userId: string | null): 
     const items = rows.filter((row) => row.generated_captions.length).map((row) => {
       const captions = [...row.generated_captions]
         .sort((a, b) => shuffleKey(a.id) - shuffleKey(b.id))
-        .map(({ id, body, upvotes, downvotes, position, user_id }) => ({
+        .map(({ id, body, upvotes, downvotes, position, user_id, created_at }) => ({
           id, body, upvotes, downvotes, myVote: myVotes.get(id) ?? 0,
           byHuman: position === null, mine: position === null && user_id === userId,
+          createdAt: created_at,
         }));
       return {
         id: row.id,
@@ -88,24 +88,37 @@ export function humansVsAi(items: FeedItem[], now = Date.now()) {
   return tally;
 }
 
-// How the feed is ordered. "new" keeps the newest photos first and each photo's
-// captions in their fixed mixed order. "top" puts the best-scoring captions
-// first, within each photo and across photos; "votes" does the same by the
-// number of votes cast. Sorting never reveals who wrote a caption: scores and
-// vote counts are already public.
-export const FEED_SORTS = { new: "Newest", top: "Top rated", votes: "Most votes" } as const;
+// How captions inside each photo card are ordered. Photo cards stay in their
+// newest-first feed order so switching sort reorders captions in place.
+// "top" = highest net score (upvotes - downvotes) first; "votes" = most total
+// votes first; "new" = newest caption first.
+export const FEED_SORTS = { top: "Top rated", votes: "Most votes", new: "Newest" } as const;
 export type FeedSort = keyof typeof FEED_SORTS;
 
 export const feedSort = (value: unknown): FeedSort =>
-  typeof value === "string" && Object.hasOwn(FEED_SORTS, value) ? value as FeedSort : "new";
+  typeof value === "string" && Object.hasOwn(FEED_SORTS, value) ? value as FeedSort : "top";
 
 const votes = (caption: FeedCaption) => caption.upvotes + caption.downvotes;
+const createdMs = (caption: FeedCaption) => Date.parse(caption.createdAt) || 0;
+
+export function sortCaptions(captions: FeedCaption[], sort: FeedSort): FeedCaption[] {
+  return [...captions].sort((a, b) => {
+    if (sort === "top") {
+      return (score(b) - score(a))
+        || (votes(b) - votes(a))
+        || (createdMs(b) - createdMs(a))
+        || (b.id - a.id);
+    }
+    if (sort === "votes") {
+      return (votes(b) - votes(a))
+        || (score(b) - score(a))
+        || (createdMs(b) - createdMs(a))
+        || (b.id - a.id);
+    }
+    return (createdMs(b) - createdMs(a)) || (b.id - a.id);
+  });
+}
 
 export function sortFeed(items: FeedItem[], sort: FeedSort): FeedItem[] {
-  if (sort === "new") return items;
-  const key = sort === "top" ? score : votes;
-  // Array.prototype.sort is stable, so ties keep the newest-first and mixed orders.
-  return items
-    .map((item) => ({ ...item, captions: [...item.captions].sort((a, b) => key(b) - key(a)) }))
-    .sort((a, b) => key(b.captions[0]) - key(a.captions[0]));
+  return items.map((item) => ({ ...item, captions: sortCaptions(item.captions, sort) }));
 }

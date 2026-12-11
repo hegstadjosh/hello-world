@@ -37,10 +37,10 @@ function FeedCard({ item, signedIn }: { item: FeedItem; signedIn: boolean }) {
 }
 
 function SortControl({ sort }: { sort: FeedSort }) {
-  return <nav aria-label="Sort the feed" className="flex flex-wrap items-center gap-2 text-sm">
-    <span className="hidden text-stone-500 sm:inline">Sort</span>
+  return <nav aria-label="Sort captions" className="flex flex-wrap items-center gap-2 text-sm">
+    <span className="font-medium text-stone-500">Sort captions</span>
     {(Object.entries(FEED_SORTS) as [FeedSort, string][]).map(([value, label]) =>
-      <Link key={value} href={value === "new" ? "/" : `/?sort=${value}`} scroll={false} aria-current={value === sort ? "true" : undefined}
+      <Link key={value} href={value === "top" ? "/" : `/?sort=${value}`} scroll={false} aria-current={value === sort ? "true" : undefined}
         className={`rounded-full border px-3 py-1.5 font-medium sm:px-4 ${value === sort ? "border-stone-900 bg-stone-900 text-white" : "border-stone-300 bg-white hover:border-stone-900"}`}>{label}</Link>)}
   </nav>;
 }
@@ -96,8 +96,12 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ s
           <h2 id="feed-heading" className="text-2xl font-semibold tracking-tight">Fresh captions</h2>
           {feed.status === "ready" && feed.items.length > 0 && <SortControl sort={sort} />}
         </div>
-        {sort !== "new" && feed.status === "ready" && feed.items.length > 0 && <p className="-mt-2 mb-6 text-sm text-stone-500">
-          {sort === "top" ? "Highest-scoring captions first, in each photo and across photos." : "Captions with the most votes first, in each photo and across photos."} Scores are upvotes minus downvotes.
+        {feed.status === "ready" && feed.items.length > 0 && <p className="-mt-2 mb-6 text-sm text-stone-500">
+          {sort === "top"
+            ? "Captions inside each photo are sorted by highest score (upvotes minus downvotes)."
+            : sort === "votes"
+              ? "Captions inside each photo are sorted by most total votes."
+              : "Captions inside each photo are sorted with the newest caption first."}
         </p>}
         {feed.status === "error" ? (
           <p className="rounded-2xl border border-stone-200 bg-white p-8 text-stone-600">The feed isn’t available right now. Please try again shortly.</p>
